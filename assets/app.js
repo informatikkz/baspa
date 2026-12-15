@@ -41,7 +41,7 @@ async function sbToken() {
   return s.at;
 }
 async function sbFetch(path, opt = {}, auth = false) {
-  const h = Object.assign({ apikey: SB.key, Authorization: 'Bearer ' + (auth ? await sbToken() : SB.key) }, opt.headers || {});
+  const h = Object.assign({ apikey: SB.key }, auth ? { Authorization: 'Bearer ' + (await sbToken()) } : {}, opt.headers || {});
   const r = await fetch(SB.url + path, Object.assign({}, opt, { headers: h }));
   if (!r.ok) { const e = new Error(r.status + ': ' + (await r.text()).slice(0, 200)); e.status = r.status; throw e; }
   const ct = r.headers.get('content-type') || '';
