@@ -69,7 +69,7 @@ async function load() {
   route();
 }
 function normalize() {
-  C.sections ||= []; C.docs ||= []; C.events ||= []; C.photos ||= []; C.issues ||= []; C.places ||= {}; C.site ||= {};
+  C.sections = C.sections || []; C.docs = C.docs || []; C.events = C.events || []; C.photos = C.photos || []; C.issues = C.issues || []; C.places = C.places || {}; C.site = C.site || {};
 }
 function changed() {
   dirty = true; ls.set(K.work, C); renderChrome(false);
@@ -274,7 +274,7 @@ function renderTimeline() {
 const KZ = [[46.6,48.5],[47.4,50.4],[48.7,50.6],[50.8,51.6],[52.3,51.8],[54.5,51],[55.7,50.6],[57.5,50.9],[58.9,51.1],[60,50.8],[61.5,51.3],[60.9,52.6],[61,53.6],[62.1,54],[65.2,54.6],[68.2,54.9],[69.2,55.4],[70.8,55.3],[71.2,54.1],[73.4,53.9],[76.6,54],[76.9,53.3],[78.9,52.6],[80,51.1],[82,50.8],[83.4,51],[85,50],[86.8,49.8],[87.3,49.1],[86.6,48.5],[85.5,47.1],[83,47.2],[82.5,45.6],[80,45.1],[80.3,44],[80.6,42.2],[79,42.8],[76,42.9],[74,43.2],[71,42.8],[70,42],[68.4,40.7],[66.5,42],[66,43],[64,43.6],[61,44.4],[58.6,45.6],[56,45],[56,41.3],[54,42],[52.7,42.6],[51.3,43.2],[50.3,44.6],[51,45.3],[53,45.3],[53,46.8],[51.2,47],[49.2,46.4],[47,47.4]];
 function mapSVG(ev, act) {
   const W = 760, H = 420, px = lon => ((lon - 44) / (90 - 44) * W), py = lat => ((57.5 - lat) / (57.5 - 39.5) * H);
-  const used = {}; ev.forEach(e => { if (C.places[e.place]) (used[e.place] ||= []).push(e); });
+  const used = {}; ev.forEach(e => { if (C.places[e.place]) (used[e.place] = used[e.place] || []).push(e); });
   const land = KZ.map(([a, b], i) => (i ? 'L' : 'M') + px(a).toFixed(1) + ',' + py(b).toFixed(1)).join('') + 'Z';
   return `<svg class="map" viewBox="0 0 ${W} ${H}" role="img" aria-label="Оқиғалар картасы"><path class="land" d="${land}"/>
   <text x="14" y="26" style="font-weight:400">← Петербург, Мәскеу</text>
@@ -415,9 +415,9 @@ function viewEditor(id) {
   const i = C.issues.find(x => x.id === id);
   if (!i) return `<div class="wrap"><p class="empty">Газет табылмады.</p></div>`;
   edId = id;
-  while ((i.facts ||= []).length < 3) i.facts.push({ n: '', label: '' });
-  i.interview ||= { person: '', qa: [] }; while (i.interview.qa.length < 3) i.interview.qa.push({ q: '', a: '' });
-  i.analysis ||= {}; i.editor ||= {};
+  while ((i.facts = i.facts || []).length < 3) i.facts.push({ n: '', label: '' });
+  i.interview = i.interview || { person: '', qa: [] }; while (i.interview.qa.length < 3) i.interview.qa.push({ q: '', a: '' });
+  i.analysis = i.analysis || {}; i.editor = i.editor || {};
   const f = (k, l, v, ta, ph) => `<label>${l}${ta ? `<textarea data-k="${k}" placeholder="${esc(ph || '')}">${esc(v)}</textarea>` : `<input type="text" data-k="${k}" value="${esc(v)}" placeholder="${esc(ph || '')}">`}</label>`;
   return `<div class="wrap">
   <div class="row" style="justify-content:space-between;margin-bottom:12px"><div><div class="pb-h">Редакторлық шеберхана · газет конструкторы</div><h1>${i.status === 'published' ? 'Басылымды өңдеу' : 'Жаңа газет'}</h1></div>
@@ -535,7 +535,7 @@ function viewLibrary(s) {
 
 /* ---------- custom sections ---------- */
 function viewCustom(s) {
-  s.cards ||= [];
+  s.cards = s.cards || [];
   return `<div class="wrap">${sectionHead(s)}
   ${ADMIN ? `<div class="tools"><button class="btn" data-a="addCard" data-id="${esc(s.id)}">+ Карточка қосу</button></div>` : ''}
   ${s.cards.length ? `<div class="grid">${s.cards.map((c, n) => `<article class="sheet">${safeSrc(c.img) ? `<img src="${esc(safeSrc(c.img))}" alt="${esc(c.title)}" style="margin-bottom:10px;filter:sepia(.3)">` : ''}<h3>${esc(c.title)}</h3>${paras(c.text)}
@@ -623,7 +623,7 @@ const A = {
     });
   },
   delSection(id) { confirmBox('Бөлім және оның мазмұны жойылады.', () => { C.sections = C.sections.filter(s => s.id !== id); location.hash = ''; }); },
-  addCard(id) { const s = C.sections.find(x => x.id === id); formModal('Жаңа карточка', [{ k: 'title', l: 'Тақырыбы', req: true }, { k: 'text', l: 'Мәтіні', t: 'ta', rows: 6 }, { k: 'img', l: 'Сурет', t: 'img' }], {}, v => (s.cards ||= []).push(v)); },
+  addCard(id) { const s = C.sections.find(x => x.id === id); formModal('Жаңа карточка', [{ k: 'title', l: 'Тақырыбы', req: true }, { k: 'text', l: 'Мәтіні', t: 'ta', rows: 6 }, { k: 'img', l: 'Сурет', t: 'img' }], {}, v => (s.cards = s.cards || []).push(v)); },
   editCard(id, n) { const s = C.sections.find(x => x.id === id); formModal('Карточканы өңдеу', [{ k: 'title', l: 'Тақырыбы', req: true }, { k: 'text', l: 'Мәтіні', t: 'ta', rows: 6 }, { k: 'img', l: 'Сурет', t: 'img' }], s.cards[n], v => Object.assign(s.cards[n], v)); },
   delCard(id, n) { const s = C.sections.find(x => x.id === id); confirmBox('Карточка жойылады.', () => s.cards.splice(n, 1)); },
   addDoc() { formModal('Жаңа дерек', DOC_F, { type: 'quote', year: 1913 }, v => C.docs.push(docFrom(v, { id: 'd' + uid() }))); },
@@ -702,7 +702,7 @@ function ghCfg() {
   const s = ls.get(K.gh, {});
   if (!s.owner) { const m = location.hostname.match(/^([^.]+)\.github\.io$/); s.owner = m ? m[1] : 'informatikkz'; }
   if (!s.repo) { const seg = location.pathname.split('/').filter(Boolean)[0]; s.repo = (location.hostname.endsWith('github.io') && seg && !seg.includes('.')) ? seg : 'baspa'; }
-  s.branch ||= 'main'; return s;
+  s.branch = s.branch || 'main'; return s;
 }
 function settingsModal() {
   const g = ghCfg();
@@ -798,7 +798,7 @@ document.addEventListener('keydown', e => {
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'aq') { arch.q = t.value; renderDocs(); return; }
-  if (t.dataset.note) { const all = ls.get(K.notes, {}); (all[anDoc] ||= {})[t.dataset.note] = t.value; ls.set(K.notes, all); return; }
+  if (t.dataset.note) { const all = ls.get(K.notes, {}); (all[anDoc] = all[anDoc] || {})[t.dataset.note] = t.value; ls.set(K.notes, all); return; }
   if (t.dataset.k && edId) { const i = C.issues.find(x => x.id === edId); setPath(i, t.dataset.k, t.value); ls.set(K.work, C); if (!dirty) changed(); clearTimeout(pvTimer); pvTimer = setTimeout(renderPreview, 250); }
 });
 document.addEventListener('change', e => {
