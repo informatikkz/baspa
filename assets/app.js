@@ -183,7 +183,7 @@ function renderNav() {
   const cur = location.hash.slice(1);
   const n = visibleSections();
   $('#nav').innerHTML = `<a href="#" class="${cur ? '' : 'on'}"><span class="num">⌂</span>Басты бет</a>` +
-    n.map((s, i) => `<a href="#${esc(s.id)}" class="${cur === s.id || cur.startsWith(s.id + '-') || (s.type === 'library' && cur.startsWith('issue-')) || (s.type === 'studio' && (cur.startsWith('article-') || cur.startsWith('edit-') || cur.startsWith('post-'))) ? 'on' : ''}"><span class="num">${i + 1}</span>${esc(s.title)}${s.hidden ? ' (жасырын)' : ''}</a>`).join('');
+    n.map((s, i) => `<a href="#${esc(s.id)}" class="${cur === s.id || cur.startsWith(s.id + '-') || (s.type === 'library' && cur.startsWith('issue-')) || (s.type === 'studio' && (cur.startsWith('article-') || cur.startsWith('edit-') || cur.startsWith('build-') || cur.startsWith('post-'))) ? 'on' : ''}"><span class="num">${i + 1}</span>${esc(s.title)}${s.hidden ? ' (жасырын)' : ''}</a>`).join('');
   const on = $('#nav a.on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
@@ -199,6 +199,7 @@ function route() {
   else if (h.startsWith('issue-')) html = viewIssue(h.slice(6));
   else if (h.startsWith('article-')) html = viewArticle(h.slice(8));
   else if (h.startsWith('edit-')) html = ADMIN ? viewEditor(h.slice(5)) : viewDenied();
+  else if (h.startsWith('build-')) { const nid = h.slice(6); if (nid !== bId) { hist = []; fut = []; bSel = null; } html = ADMIN ? viewBuilder(nid) : viewDenied(); }
   else if (h.startsWith('post-edit-')) html = ADMIN ? viewPostEdit(h.slice(10)) : viewDenied();
   else if (h.startsWith('post-')) html = viewPost(h.slice(5));
   else if (h === 'admin') html = ADMIN ? viewAdmin() : viewDenied();
@@ -231,9 +232,9 @@ function viewHome() {
   const ph = iss ? (iss.photos || []).map(phById).filter(Boolean).slice(0, 2) : [];
   return `<div class="wrap">
   <section class="hero">
-    <img class="ph" src="img/alash-group.jpg" alt="Алаш қайраткерлері (көркем иллюстрация)">
+    <figure class="ph"><img src="img/real/alash-trio.jpg" alt="Ә. Бөкейхан, А. Байтұрсынұлы, М. Дулатұлы"><figcaption>Ә. Бөкейхан, А. Байтұрсынұлы, М. Дулатұлы</figcaption></figure>
     <div class="scroll-title"><h1>${esc(C.site.title)}: ${esc(C.site.tagline)}</h1><p>${esc(C.site.motto)}</p></div>
-    <img class="ph" src="img/press.jpg" alt="«Қазақ» газеті мен баспа станогы (көркем иллюстрация)">
+    <figure class="ph"><img src="img/real/alash-letterhead.jpg" alt="Алашорда бланкісі, 1918 жыл"><figcaption>Алашорда бланкісі, 1918 ж.</figcaption></figure>
   </section>
   <section class="home2">
     <div>
@@ -270,7 +271,7 @@ function viewHome() {
 let arch = { q: '', kind: '', cmp: [] };
 function viewArchive(s) {
   const kinds = [...new Set(C.docs.map(d => d.kind).filter(Boolean))];
-  return `<div class="wrap">${sectionHead(s, '<img src="img/envelope.jpg" alt="«Құпия архив» қалтасы (көркем иллюстрация)">')}
+  return `<div class="wrap">${sectionHead(s, '<img src="img/real/alash-letter-1918.jpg" alt="Алашорданың ресми хаты, 1918 жыл" class="tilt">')}
   <div class="tools">
     <label>Іздеу<input type="search" id="aq" value="${esc(arch.q)}" placeholder="Атауы, авторы, мәтіні…"></label>
     <label>Деректің түрі<select id="ak"><option value="">Барлығы</option>${kinds.map(k => `<option ${k === arch.kind ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select></label>
@@ -287,6 +288,7 @@ function renderDocs() {
     <span class="yr">${esc(d.year)}</span>
     <span class="pill">${esc(d.kind)}</span>
     <h3>${esc(d.title)}</h3>
+    ${safeSrc(d.img) ? `<img class="dimg" src="${esc(safeSrc(d.img))}" alt="" loading="lazy">` : ''}
     <p class="small muted">${esc(d.author)}</p>
     <p class="ex">${esc(d.text)}</p>
     <label class="cmp" onclick="event.stopPropagation()"><input type="checkbox" data-cmp="${esc(d.id)}" ${arch.cmp.includes(d.id) ? 'checked' : ''}> Салыстыру</label>
@@ -379,6 +381,7 @@ function renderBook() {
     <div class="cover">
       <span class="pill">${esc(d.date)} · ${esc(d.kind)}</span>
       <h3>${esc(d.title)}</h3>
+      ${safeSrc(d.img) ? `<img src="${esc(safeSrc(d.img))}" alt="${esc(d.title)}" class="cvimg" data-zoom>` : ''}
       <p>${esc(d.outside)}</p>
       <p class="small muted">Авторы: ${esc(d.author)}</p>
       <button class="btn" data-book>${anOpen ? 'Терезені жабу' : 'Деректі ашу'}</button>
@@ -444,7 +447,7 @@ function viewStudio(s) {
   ${ADMIN ? `<div class="band"><h2>Газет конструкторы</h2></div>
     <p>Дайын шаблонды таңдап, блоктарды толтырыңыз. Газет алдымен жоба ретінде сақталады, «Басылымдар қорына жариялау» батырмасынан кейін бәріне көрінеді.</p>
     <div class="tpls">${TPL.map(t => `<button class="tpl" data-newtpl="${t.id}">${tplMini(t)}<b>${esc(t.name)}</b><small>${esc(t.desc)}</small></button>`).join('')}</div>
-    ${drafts.length ? `<h3 style="margin-top:18px">Жобалар</h3><div class="grid">${drafts.map(d => `<div class="sheet"><b>${esc(d.headline || 'Атаусыз газет')}</b><p class="small muted">${esc(d.name)} · №${esc(d.no)} · ${esc(TPL.find(t => t.id === d.tpl)?.name)}</p><div class="adm"><a class="btn sm" href="#edit-${esc(d.id)}">Жалғастыру</a><button class="btn danger sm" data-a="delIssue" data-id="${esc(d.id)}">Жою</button></div></div>`).join('')}</div>` : ''}` : ''}
+    ${drafts.length ? `<h3 style="margin-top:18px">Жобалар</h3><div class="grid">${drafts.map(d => `<div class="sheet"><b>${esc(d.headline || 'Атаусыз газет')}</b><p class="small muted">${esc(d.name)} · №${esc(d.no)} · ${esc(TPL.find(t => t.id === d.tpl)?.name)}</p><div class="adm"><a class="btn sm" href="#build-${esc(d.id)}">Жалғастыру</a><button class="btn danger sm" data-a="delIssue" data-id="${esc(d.id)}">Жою</button></div></div>`).join('')}</div>` : ''}` : ''}
   <div class="band"><h2>Авторлық мақалалар</h2></div>
   ${ADMIN ? '<div class="tools"><button class="btn" data-a="newPost">+ Жаңа мақала</button></div>' : ''}
   ${(ADMIN ? C.articles : pubPosts()).length || iss.length ? `<div class="grid">${(ADMIN ? C.articles : pubPosts()).map(a => `<div class="sheet sec"><a href="#post-${esc(a.id)}" style="text-decoration:none;color:inherit">
@@ -507,7 +510,7 @@ function viewEditor(id) {
   const f = (k, l, v, ta, ph) => `<label>${l}${ta ? `<textarea data-k="${k}" placeholder="${esc(ph || '')}">${esc(v)}</textarea>` : `<input type="text" data-k="${k}" value="${esc(v)}" placeholder="${esc(ph || '')}">`}</label>`;
   return `<div class="wrap">
   <div class="row" style="justify-content:space-between;margin-bottom:12px"><div><div class="pb-h">Редакторлық шеберхана · газет конструкторы</div><h1>${i.status === 'published' ? 'Басылымды өңдеу' : 'Жаңа газет'}</h1></div>
-  <div class="row"><button class="btn" data-a="pubIssue">${i.status === 'published' ? 'Өзгерістерді сақтау' : 'Басылымдар қорына жариялау'}</button><a class="btn ghost" href="#${esc(sec('studio')?.id || 'studio')}">Жабу</a></div></div>
+  <div class="row"><a class="btn ghost" href="#build-${esc(i.id)}">Визуалды редакторға өту</a><button class="btn" data-a="pubIssue">${i.status === 'published' ? 'Өзгерістерді сақтау' : 'Басылымдар қорына жариялау'}</button><a class="btn ghost" href="#${esc(sec('studio')?.id || 'studio')}">Жабу</a></div></div>
   <div class="studio"><div>
     <fieldset class="fs"><legend>1. Шаблон</legend><div class="tpls">${TPL.map(t => `<button class="tpl ${t.id === i.tpl ? 'on' : ''}" data-settpl="${t.id}">${tplMini(t)}<b>${esc(t.name)}</b></button>`).join('')}</div></fieldset>
     <fieldset class="fs"><legend>2. Газет бас тақтасы</legend>
@@ -604,7 +607,7 @@ function areasOk(areas) {
 function viewIssue(id) {
   const i = C.issues.find(x => x.id === id && (x.status === 'published' || ADMIN));
   if (!i) return `<div class="wrap"><p class="empty">Басылым табылмады.</p></div>`;
-  return `<div class="wrap"><div class="row" style="margin-bottom:14px"><a class="btn ghost sm" href="#${esc(sec('library')?.id || 'library')}">← Басылымдар қоры</a>${ADMIN ? `<a class="btn sm" href="#edit-${esc(i.id)}">Өңдеу</a>` : ''}</div>${paperHTML(i)}</div>`;
+  return `<div class="wrap"><div class="row" style="margin-bottom:14px"><a class="btn ghost sm" href="#${esc(sec('library')?.id || 'library')}">← Басылымдар қоры</a>${ADMIN ? `<a class="btn sm" href="#build-${esc(i.id)}">Өңдеу</a>` : ''}</div>${i.layout ? `<div class="paper">${layoutHTML(i, false)}<div class="pfoot">Басылым «${esc(C.site.title)}» платформасының визуалды редакторында жасалды.</div></div>` : paperHTML(i)}</div>`;
 }
 
 /* ---------- 6. library ---------- */
@@ -617,7 +620,7 @@ function viewLibrary(s) {
     <h3 style="font-size:26px">${esc(i.headline)}</h3>
     ${ph.length ? `<div class="fi">${ph.map(p => `<img src="${esc(safeSrc(p.src))}" alt="">`).join('')}</div>` : ''}
     <div class="lines"></div><p class="small muted" style="margin-top:8px">${esc(i.author)}${i.school ? ' · ' + esc(i.school) : ''} · ${esc(i.published)}</p></div></a>
-    ${ADMIN ? `<div class="adm"><a class="btn ghost sm" href="#edit-${esc(i.id)}">Өңдеу</a><button class="btn ghost sm" data-a="unpubIssue" data-id="${esc(i.id)}">Жобаға қайтару</button><button class="btn danger sm" data-a="delIssue" data-id="${esc(i.id)}">Жою</button></div>` : ''}</div>`; }).join('')}</div>` : '<p class="empty">Әзірге жарияланған газет жоқ.</p>'}</div>`;
+    ${ADMIN ? `<div class="adm"><a class="btn ghost sm" href="#build-${esc(i.id)}">Өңдеу</a><button class="btn ghost sm" data-a="unpubIssue" data-id="${esc(i.id)}">Жобаға қайтару</button><button class="btn danger sm" data-a="delIssue" data-id="${esc(i.id)}">Жою</button></div>` : ''}</div>`; }).join('')}</div>` : '<p class="empty">Әзірге жарияланған газет жоқ.</p>'}</div>`;
 }
 
 /* ---------- custom sections ---------- */
@@ -736,7 +739,7 @@ function viewAdmin() {
     events: [`<button class="btn" data-a="addEvent">+ Жаңа дата / оқиға</button>`, ['Жылы', 'Уақыты', 'Оқиға', 'Орны', ''], evSorted().map(e => `<tr><td><b>${esc(e.year)}</b></td><td>${esc(e.date)}</td><td>${esc(e.title)}</td><td>${esc(C.places[e.place]?.name || '—')}</td>${btns(`<button class="btn ghost sm" data-a="editEvent" data-id="${esc(e.id)}">Өңдеу</button>`, `<button class="btn danger sm" data-a="delEvent" data-id="${esc(e.id)}">Жою</button>`)}</tr>`)],
     docs: [`<button class="btn" data-a="addDoc">+ Жаңа дерек</button>`, ['Жылы', 'Атауы', 'Түрі', 'Авторы', ''], C.docs.slice().sort((a, b) => (a.year || 0) - (b.year || 0)).map(d => `<tr><td><b>${esc(d.year)}</b></td><td>${esc(d.title)}</td><td>${esc(d.kind)}</td><td>${esc(d.author)}</td>${btns(`<button class="btn ghost sm" data-a="editDoc" data-id="${esc(d.id)}">Өңдеу</button>`, `<button class="btn danger sm" data-a="delDoc" data-id="${esc(d.id)}">Жою</button>`)}</tr>`)],
     photos: [`<button class="btn" data-a="addPhoto">+ Жаңа сурет</button>`, ['Сурет', 'Атауы', 'Уақыты', ''], C.photos.map(p => `<tr><td><img src="${esc(safeSrc(p.src))}" alt="" style="width:70px;height:52px;object-fit:cover"></td><td>${esc(p.title)}${p.ill ? ' <span class="pill ill">иллюстрация</span>' : ''}</td><td>${esc(p.period)}</td>${btns(`<button class="btn ghost sm" data-a="editPhoto" data-id="${esc(p.id)}">Өңдеу</button>`, `<button class="btn danger sm" data-a="delPhoto" data-id="${esc(p.id)}">Жою</button>`)}</tr>`)],
-    issues: [`<button class="btn" data-a="newIssue">+ Жаңа газет</button>`, ['Газет', 'Тақырыбы', 'Шаблон', 'Күйі', ''], C.issues.map(i => `<tr><td>${esc(i.name)} №${esc(i.no)}</td><td>${esc(i.headline || 'Атаусыз')}</td><td>${esc(TPL.find(t => t.id === i.tpl)?.name)}</td><td>${st(i.status)}</td>${btns(`<a class="btn ghost sm" href="#edit-${esc(i.id)}">Өңдеу</a>`, `<button class="btn danger sm" data-a="delIssue" data-id="${esc(i.id)}">Жою</button>`)}</tr>`)],
+    issues: [`<button class="btn" data-a="newIssue">+ Жаңа газет</button>`, ['Газет', 'Тақырыбы', 'Шаблон', 'Күйі', ''], C.issues.map(i => `<tr><td>${esc(i.name)} №${esc(i.no)}</td><td>${esc(i.headline || 'Атаусыз')}</td><td>${esc(TPL.find(t => t.id === i.tpl)?.name)}</td><td>${st(i.status)}</td>${btns(`<a class="btn ghost sm" href="#build-${esc(i.id)}">Өңдеу</a>`, `<button class="btn danger sm" data-a="delIssue" data-id="${esc(i.id)}">Жою</button>`)}</tr>`)],
     sections: [`<button class="btn" data-a="addSection">+ Жаңа бөлім</button>`, ['№', 'Атауы', 'Түрі', 'Көрінуі', ''], C.sections.map((s, n) => `<tr><td>${n + 1}</td><td><a href="#${esc(s.id)}">${esc(s.title)}</a></td><td>${s.type === 'custom' ? 'Қосымша бөлім' : 'Негізгі бөлім'}</td><td>${s.hidden ? 'Жасырын' : 'Көрінеді'}</td>${btns(`<button class="btn ghost sm" data-a="editSection" data-id="${esc(s.id)}">Өңдеу</button>`, s.type === 'custom' ? `<button class="btn danger sm" data-a="delSection" data-id="${esc(s.id)}">Жою</button>` : '')}</tr>`)]
   };
   const [add, head, rows] = T[admTab];
@@ -754,6 +757,7 @@ function after(h) {
   if ($('#book')) renderBook();
   if ($('#pv')) renderPreview();
   if ($('#pv2')) renderPostPreview();
+  if ($('#canvas')) setTimeout(markOverflow, 300);
 }
 
 /* ---------- generic form ---------- */
@@ -896,6 +900,207 @@ function evFrom(v, e) {
 }
 function phFrom(v, p) { Object.assign(p, { src: v.img, title: v.title, period: v.period, place: v.place, what: v.what, source: v.source, question: v.question, ill: v.ill }); return p; }
 
+
+/* ---------- визуалды бет редакторы (page builder) ---------- */
+const ROW = 20, GAP = 8, COLS = 12;
+const BTYPES = { mast: 'Газет бас тақтасы', head: 'Тақырып', text: 'Мәтін', image: 'Сурет', quote: 'Дәйексөз', doc: 'Архив деректі', tl: 'Хронология', post: 'Мақала', line: 'Өрнек сызық' };
+const BORDERS = [['none', 'Жоқ'], ['thin', 'Жіңішке'], ['double', 'Қос сызық'], ['frame', 'Рамка'], ['torn', 'Жыртық қағаз'], ['shadow', 'Көлеңкелі']];
+const BGS = [['none', 'Мөлдір'], ['paper', 'Ескі қағаз'], ['light', 'Ашық'], ['dark', 'Қою'], ['bur', 'Бордо']];
+let bId = null, bSel = null, hist = [], fut = [], bDrag = null;
+const curIssue = () => C.issues.find(x => x.id === bId);
+const blkById = id => (curIssue()?.layout?.blocks || []).find(b => b.id === id);
+const nb = (type, x, y, w, h, o) => Object.assign({ id: 'k' + uid(), type, x, y, w, h, z: 1, border: 'none', bg: 'none', align: 'left' }, o || {});
+const parasHTML = t => String(t || '').split(/\n\s*\n/).map(p => p.trim()).filter(Boolean).map(p => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('');
+function edNoteHTML(ed) {
+  ed = ed || {};
+  return [['Зерттеу сұрағы', ed.question], ['Негізгі дәлелдер', ed.args], ['Деректер тізімі', ed.sources], ['Авторлық қорытынды', ed.conclusion]].filter(x => x[1]).map(([h, v]) => `<h3>${h}</h3>${parasHTML(v)}`).join('') || '<h3>Редактордың жазбасы</h3><p>Зерттеу сұрағы, негізгі дәлелдер, деректер тізімі және авторлық қорытынды.</p>';
+}
+function layoutFromTemplate(i, tpl) {
+  const ph = (i.photos || []).map(phById).filter(Boolean);
+  const img = (n, x, y, w, h) => nb('image', x, y, w, h, { src: ph[n] ? ph[n].src : '', cap: ph[n] ? ph[n].title + (ph[n].period ? ', ' + ph[n].period : '') : '', fit: 'cover', border: 'frame' });
+  const head = (x, y, w, h) => nb('head', x, y, w, h, { text: i.headline || 'Газет тақырыбы', size: 40 });
+  const text = (x, y, w, h) => nb('text', x, y, w, h, { html: (i.lead ? `<p><b>${esc(i.lead)}</b></p>` : '') + (parasHTML(i.body) || '<p>Мақала мәтінін осында жазыңыз. Блокты екі рет басып, мәтінді тікелей өңдеңіз.</p>'), cols: w >= 7 ? 2 : 1 });
+  const doc = (x, y, w, h) => nb('doc', x, y, w, h, { docId: i.doc || (C.docs[0] && C.docs[0].id), border: 'double', bg: 'paper' });
+  const tl = (x, y, w, h) => nb('tl', x, y, w, h, { events: (i.events || []).length ? i.events.slice() : C.events.slice(0, 5).map(e => e.id), border: 'thin' });
+  const ed = (x, y, w, h) => nb('text', x, y, w, h, { html: edNoteHTML(i.editor), border: 'double', bg: 'paper', size: 15 });
+  const mast = nb('mast', 0, 0, 12, 6, {});
+  const line = y => nb('line', 0, y, 12, 1, {});
+  const L = {
+    alash: [mast, head(0, 6, 8, 3), text(0, 9, 8, 22), doc(8, 6, 4, 16), img(0, 8, 22, 4, 9), line(31), tl(0, 32, 12, 7), img(1, 0, 40, 4, 11), img(2, 4, 40, 4, 11), ed(8, 40, 4, 11)],
+    time: [mast, tl(0, 6, 12, 8), line(14), head(0, 15, 7, 3), text(0, 18, 7, 20), doc(7, 15, 5, 15), img(0, 7, 30, 5, 8), ed(0, 39, 12, 7)],
+    doc: [mast, doc(0, 6, 6, 24), head(6, 6, 6, 3), text(6, 9, 6, 21), line(30), tl(0, 31, 12, 7), img(0, 0, 39, 4, 10), img(1, 4, 39, 4, 10), ed(8, 39, 4, 10)],
+    photo: [mast, img(0, 0, 6, 8, 18), img(1, 8, 6, 4, 9), img(2, 8, 15, 4, 9), head(0, 24, 12, 3), text(0, 27, 8, 16), ed(8, 27, 4, 16), tl(0, 44, 12, 7)]
+  };
+  return { blocks: L[tpl] || L.alash };
+}
+function blockInner(b, i, edit) {
+  const ce = edit ? ' data-ed="1"' : '';
+  switch (b.type) {
+    case 'mast': return `<div class="bm"><div class="pt"><span>№${esc(i.no)} (арнайы оқу басылымы)</span><span>${esc(i.period)}</span></div><h1>${esc(i.name || 'Газет')}</h1><div class="ps">${esc(i.author || '')}${i.school ? ' · ' + esc(i.school) : ''}${i.published ? ' · ' + esc(i.published) : ''}</div></div>`;
+    case 'head': return `<h2 class="bt"${ce}>${esc(b.text || 'Тақырып')}</h2>`;
+    case 'text': return `<div class="bx pbody${b.cols > 1 ? ' c2' : ''}"${ce}>${clean(b.html) || '<p>Мәтін</p>'}</div>`;
+    case 'quote': return `<blockquote class="bq"><span${ce} data-f="text">${esc(b.text || 'Дәйексөз мәтіні')}</span><footer${ce} data-f="author">${esc(b.author || '')}</footer></blockquote>`;
+    case 'image': return safeSrc(b.src) ? `<figure class="bi"><img src="${esc(safeSrc(b.src))}" alt="${esc(b.cap)}" style="object-fit:${b.fit === 'contain' ? 'contain' : 'cover'}" draggable="false">${b.cap ? `<figcaption>${esc(b.cap)}</figcaption>` : ''}</figure>` : `<div class="bph">Сурет таңдалмаған${edit ? '<br><small>Оң жақтағы панельден сурет қосыңыз немесе файлды осында сүйреп әкеліңіз</small>' : ''}</div>`;
+    case 'doc': { const d = docById(b.docId); if (!d) return '<div class="bph">Дерек таңдалмаған</div>';
+      return `<div class="pd"><div class="pb-h">«Дерек сөйлейді»</div><div class="flap"><h3>${esc(d.title)}</h3><p class="small">${esc(d.date)} · ${esc(d.kind)}</p>${safeSrc(d.img) ? `<img src="${esc(safeSrc(d.img))}" alt="" class="dthumb" draggable="false">` : ''}<p class="small">${esc(d.outside)}</p><button class="btn sm" data-pdopen>Деректі ашу</button></div><div class="open"><div class="${d.type === 'quote' ? 'quote' : 'summary'}">${esc(d.text)}</div><div class="checks"><details><summary>Авторлық ұстаным</summary>${esc(d.stance)}</details><details><summary>Негізгі идея</summary>${esc(d.idea)}</details><details><summary>Тарихи маңызы</summary>${esc(d.sig)}</details></div></div></div>`; }
+    case 'tl': { const ev = (b.events || []).map(evById).filter(Boolean).sort((a, c) => (parseInt(a.year) || 0) - (parseInt(c.year) || 0)); if (!ev.length) return '<div class="bph">Оқиғалар таңдалмаған</div>';
+      return `<div class="ptl"><div class="pb-h">«Уақыт дөңгелегі»</div><div class="pt-line">${ev.map((e, n) => { const l = ev.length === 1 ? 50 : 4 + n * 92 / (ev.length - 1); return `<button class="${n ? '' : 'on'}" style="left:${l}%" data-pt="${n}" aria-label="${esc(e.year + ' ' + e.title)}"></button><span style="left:${l}%">${esc(e.year)}</span>`; }).join('')}</div><div class="pt-d">${ev.map((e, n) => `<div data-ptd="${n}" ${n ? 'hidden' : ''}><b>${esc(e.date)} — ${esc(e.title)}</b><p class="small" style="margin:4px 0 0">${esc(e.text)}</p></div>`).join('')}</div></div>`; }
+    case 'post': { const a = postById(b.postId); if (!a) return '<div class="bph">Мақала таңдалмаған</div>';
+      return `<div class="bpost"><div class="pb-h">${esc(a.rubric || 'Мақала')}</div>${safeSrc(a.cover) ? `<img src="${esc(safeSrc(a.cover))}" alt="" draggable="false">` : ''}<h3>${esc(a.title)}</h3><p class="small">${esc(a.lead)}</p><a href="#post-${esc(a.id)}" class="small">Толық оқу →</a></div>`; }
+    case 'line': return '<div class="bl"><span>❦</span></div>';
+  }
+  return '';
+}
+function layoutHTML(i, edit) {
+  const bl = (i.layout && i.layout.blocks) || [];
+  const rows = bl.reduce((m, b) => Math.max(m, b.y + b.h), 0) + (edit ? 12 : 0);
+  return `<div class="lay${edit ? ' edit' : ''}" id="${edit ? 'canvas' : ''}" style="grid-template-rows:repeat(${Math.max(rows, 10)},${ROW}px)">${bl.map(b => `<div class="blk b-${b.type} bd-${esc(b.border || 'none')} bg-${esc(b.bg || 'none')}${edit && bSel === b.id ? ' sel' : ''}" data-blk="${esc(b.id)}" style="grid-column:${b.x + 1}/span ${b.w};grid-row:${b.y + 1}/span ${b.h};z-index:${b.z || 1};text-align:${esc(b.align || 'left')};--fs:${b.size || 17}px;order:${b.y * 100 + b.x}">${blockInner(b, i, edit)}${edit ? '<i class="rz se" data-rz="se" title="Өлшемін өзгерту"></i><i class="rz e" data-rz="e"></i><i class="rz s" data-rz="s"></i><i class="mv" title="Жылжыту">✥</i>' : ''}</div>`).join('')}</div>`;
+}
+function viewBuilder(id) {
+  const i = C.issues.find(x => x.id === id); if (!i) return `<div class="wrap"><p class="empty">Газет табылмады.</p></div>`;
+  bId = id; if (!i.layout) i.layout = layoutFromTemplate(i, i.tpl);
+  if (bSel && !blkById(bSel)) bSel = null;
+  return `<div class="wrap wide">
+  <div class="row" style="justify-content:space-between;margin-bottom:10px"><div><div class="pb-h">Редакторлық шеберхана · визуалды редактор</div><h1 style="margin:0">${esc(i.headline || i.name || 'Газет')}</h1></div>
+  <div class="row"><span class="pill ${i.status === 'published' ? '' : 'ill'}">${i.status === 'published' ? 'Жарияланған' : 'Жоба'}</span>
+   <button class="btn" data-a="bPublish">${i.status === 'published' ? 'Сақтау' : 'Басылымдар қорына жариялау'}</button>
+   ${i.status === 'published' ? `<a class="btn ghost" href="#issue-${esc(i.id)}">Қарау</a>` : ''}<button class="btn danger" data-a="delIssue" data-id="${esc(i.id)}">Жою</button></div></div>
+  <div class="bbar"><b>Қосу:</b>${['head', 'text', 'image', 'quote', 'doc', 'tl', 'post', 'line', 'mast'].map(t => `<button class="btn ghost sm" data-addb="${t}">+ ${BTYPES[t]}</button>`).join('')}
+   <span class="sp"></span><button class="btn ghost sm" data-a="bUndo" ${hist.length ? '' : 'disabled'} title="Ctrl+Z">↶ Болдырмау</button><button class="btn ghost sm" data-a="bRedo" ${fut.length ? '' : 'disabled'} title="Ctrl+Y">↷ Қайтару</button>
+   <button class="btn ghost sm" data-a="bTpl">Шаблонды ауыстыру</button></div>
+  <p class="small muted" style="margin:6px 0 10px">Блокты сүйреп жылжытыңыз, оң жақ төменгі бұрышынан тартып өлшемін өзгертіңіз. Мәтінді өзгерту үшін екі рет басыңыз. Суретті компьютерден тікелей бетке сүйреп әкелуге болады.</p>
+  <div class="bwrap"><div class="paper bpaper">${layoutHTML(i, true)}</div><aside class="insp sheet" id="insp">${inspHTML()}</aside></div></div>`;
+}
+function inspHTML() {
+  const i = curIssue(); if (!i) return '';
+  const b = bSel && blkById(bSel);
+  const sel = (k, opts, v) => `<select data-bp="${k}">${opts.map(([a, l]) => `<option value="${esc(a)}" ${String(a) === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+  if (!b) return `<h3>Газет баптауы</h3><p class="small muted">Блокты басып таңдасаңыз, оның баптаулары осында шығады.</p>
+    <label>Газет атауы<input type="text" data-ip="name" value="${esc(i.name)}"></label>
+    <div class="two"><label>Нөмірі<input type="text" data-ip="no" value="${esc(i.no)}"></label><label>Кезеңі<input type="text" data-ip="period" value="${esc(i.period)}"></label></div>
+    <label>Тақырыбы (тізімде көрінеді)<input type="text" data-ip="headline" value="${esc(i.headline)}"></label>
+    <label>Қысқаша сипаттама<textarea data-ip="lead" rows="3">${esc(i.lead)}</textarea></label>
+    <div class="two"><label>Авторы<input type="text" data-ip="author" value="${esc(i.author)}"></label><label>Мектеп, сынып<input type="text" data-ip="school" value="${esc(i.school)}"></label></div>`;
+  const tb = [['bold', '<b>Қ</b>'], ['italic', '<i>К</i>'], ['underline', '<u>А</u>'], ['h2', 'Т1'], ['h3', 'Т2'], ['p', '¶'], ['blockquote', '❝'], ['insertUnorderedList', '•'], ['insertOrderedList', '1.'], ['link', '🔗'], ['removeFormat', '⌫']];
+  let c = `<h3>${esc(BTYPES[b.type])}</h3>`;
+  if (b.type === 'text' || b.type === 'head' || b.type === 'quote') {
+    c += `<p class="small muted">Блокты екі рет басып, мәтінді тікелей өзгертіңіз.</p>`;
+    if (b.type === 'text') c += `<div class="tb mini">${tb.map(([k, l]) => `<button type="button" data-bcmd="${k}">${l}</button>`).join('')}</div><label>Бағандар саны${sel('cols', [[1, '1'], [2, '2'], [3, '3']], b.cols || 1)}</label>`;
+    if (b.type === 'quote') c += `<label>Дәйексөз<textarea data-bp="text" rows="3">${esc(b.text)}</textarea></label><label>Авторы<input type="text" data-bp="author" value="${esc(b.author)}"></label>`;
+    if (b.type === 'head') c += `<label>Мәтіні<input type="text" data-bp="text" value="${esc(b.text)}"></label>`;
+    c += `<label>Әріп өлшемі: <span id="fsv">${b.size || 17}</span>px<input type="range" min="12" max="${b.type === 'head' ? 80 : 32}" data-bp="size" value="${b.size || (b.type === 'head' ? 40 : 17)}"></label>
+      <div class="row al">${[['left', '⯇ Сол'], ['center', 'Орта'], ['right', 'Оң ⯈'], ['justify', 'Ені']].map(([a, l]) => `<button class="btn ghost sm ${b.align === a ? 'on' : ''}" data-bal="${a}">${l}</button>`).join('')}</div>`;
+  }
+  if (b.type === 'image') c += `${safeSrc(b.src) ? `<img src="${esc(safeSrc(b.src))}" alt="" style="max-height:120px;width:auto;margin-bottom:8px">` : ''}
+    <label>Компьютерден сурет<input type="file" accept="image/*" id="bimg"></label>
+    <p class="small muted" style="margin:0 0 4px">немесе фотохроникадан:</p>
+    <div class="picks sm">${C.photos.map(p => `<button type="button" class="pk ${p.src === b.src ? 'on' : ''}" data-bpick="${esc(p.id)}" title="${esc(p.title)}"><img src="${esc(safeSrc(p.src))}" alt="${esc(p.title)}"></button>`).join('')}</div>
+    <label>Сурет астындағы жазу<input type="text" data-bp="cap" value="${esc(b.cap)}"></label>
+    <label>Орналасуы${sel('fit', [['cover', 'Блокты толтыру (кесіледі)'], ['contain', 'Толық көрсету']], b.fit || 'cover')}</label>`;
+  if (b.type === 'doc') c += `<label>Архив деректі${sel('docId', C.docs.map(d => [d.id, d.year + ' · ' + d.title]), b.docId)}</label>`;
+  if (b.type === 'post') c += `<label>Мақала${sel('postId', [['', '—'], ...C.articles.map(a => [a.id, a.title || 'Атаусыз'])], b.postId)}</label><p class="small"><a href="#" data-a="newPost">+ Жаңа мақала жазу</a></p>`;
+  if (b.type === 'tl') c += `<div class="picks">${evSorted().map(e => `<label><input type="checkbox" data-bev="${esc(e.id)}" ${(b.events || []).indexOf(e.id) >= 0 ? 'checked' : ''}> ${esc(e.year)} · ${esc(e.title)}</label>`).join('')}</div>`;
+  if (b.type === 'mast') c += `<p class="small muted">Газет атауы мен нөмірін бос жерді басып, «Газет баптауы» панелінен өзгертіңіз.</p>`;
+  c += `<h3 style="margin-top:14px">Безендіру</h3><div class="two"><label>Шекарасы${sel('border', BORDERS, b.border || 'none')}</label><label>Фоны${sel('bg', BGS, b.bg || 'none')}</label></div>
+    <div class="two four"><label>Баған<input type="number" min="1" max="12" data-bpos="x" value="${b.x + 1}"></label><label>Жол<input type="number" min="1" data-bpos="y" value="${b.y + 1}"></label><label>Ені<input type="number" min="1" max="12" data-bpos="w" value="${b.w}"></label><label>Биіктігі<input type="number" min="1" data-bpos="h" value="${b.h}"></label></div>
+    <div class="row" style="margin-top:8px"><button class="btn ghost sm" data-a="bFit">Биіктікті мәтінге сәйкестеу</button><button class="btn ghost sm" data-a="bUp">Алдыға</button><button class="btn ghost sm" data-a="bDown">Артқа</button><button class="btn ghost sm" data-a="bDup">Көшірме</button><button class="btn danger sm" data-a="bDel">Жою</button></div>`;
+  return c;
+}
+function bSnap() { const i = curIssue(); hist.push(JSON.stringify(i.layout.blocks)); if (hist.length > 60) hist.shift(); fut = []; }
+function bRender(insp) {
+  const i = curIssue(); if (!i) return;
+  const cv = $('#canvas'); if (cv) cv.outerHTML = layoutHTML(i, true);
+  if (insp !== false && $('#insp')) $('#insp').innerHTML = inspHTML();
+  $$('[data-a="bUndo"]').forEach(x => x.disabled = !hist.length); $$('[data-a="bRedo"]').forEach(x => x.disabled = !fut.length);
+  markOverflow();
+}
+function markOverflow() { $$('#canvas .blk').forEach(el => { const inner = el.firstElementChild; el.classList.toggle('over', !!inner && inner.scrollHeight > el.clientHeight + 4); }); }
+function bPlace(el, b) { el.style.gridColumn = `${b.x + 1}/span ${b.w}`; el.style.gridRow = `${b.y + 1}/span ${b.h}`; const cv = $('#canvas'); const rows = curIssue().layout.blocks.reduce((m, x) => Math.max(m, x.y + x.h), 0) + 12; cv.style.gridTemplateRows = `repeat(${rows},${ROW}px)`; }
+function bSelect(id) { bSel = id; $$('#canvas .blk').forEach(el => el.classList.toggle('sel', el.dataset.blk === id)); $('#insp').innerHTML = inspHTML(); }
+function bAdd(type, extra) {
+  const i = curIssue(), bl = i.layout.blocks, y = bl.reduce((m, b) => Math.max(m, b.y + b.h), 0);
+  const size = { head: [12, 3], text: [6, 12], image: [4, 10], quote: [6, 5], doc: [4, 16], tl: [12, 7], post: [4, 12], line: [12, 1], mast: [12, 6] }[type];
+  const o = { head: { text: 'Жаңа тақырып', size: 36 }, text: { html: '<p>Жаңа мәтін. Екі рет басып өзгертіңіз.</p>' }, quote: { text: 'Дәйексөз мәтіні', author: '', size: 20, bg: 'paper' }, image: { src: '', cap: '', fit: 'cover', border: 'frame' }, doc: { docId: C.docs[0] && C.docs[0].id, border: 'double', bg: 'paper' }, tl: { events: C.events.slice(0, 5).map(e => e.id), border: 'thin' }, post: { postId: C.articles[0] && C.articles[0].id, border: 'thin' } }[type] || {};
+  bSnap(); const b = nb(type, 0, y, size[0], size[1], Object.assign(o, extra || {})); b.z = bl.reduce((m, x) => Math.max(m, x.z || 1), 1); bl.push(b); bSel = b.id; touch(); bRender();
+  const el = $(`#canvas [data-blk="${b.id}"]`); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  return b;
+}
+function bEndEdit(el) {
+  const blkEl = el.closest('[data-blk]'), b = blkById(blkEl && blkEl.dataset.blk); el.removeAttribute('contenteditable');
+  if (!b) return;
+  bSnap();
+  if (b.type === 'text') b.html = clean(el.innerHTML);
+  else if (b.type === 'head') b.text = el.textContent.trim();
+  else if (b.type === 'quote') b[el.dataset.f] = el.textContent.trim();
+  touch(); if ($('#insp')) $('#insp').innerHTML = inspHTML(); markOverflow();
+}
+document.addEventListener('dblclick', e => {
+  const blkEl = e.target.closest && e.target.closest('#canvas [data-blk]'); if (!blkEl) return;
+  const hit = document.elementFromPoint(e.clientX, e.clientY);
+  const t = (hit && hit.closest('[data-ed]') && blkEl.contains(hit.closest('[data-ed]')) ? hit.closest('[data-ed]') : null) || blkEl.querySelector('[data-ed]'); if (!t) return;
+  t.setAttribute('contenteditable', 'true'); t.focus();
+  t.addEventListener('blur', () => bEndEdit(t), { once: true });
+});
+document.addEventListener('pointerdown', e => {
+  const cv = e.target.closest('#canvas'); if (!cv) return;
+  if (e.target.closest('[contenteditable="true"]')) return;
+  const el = e.target.closest('[data-blk]');
+  if (!el) { if (bSel) bSelect(null); return; }
+  if (e.button && e.button !== 0) return;
+  const b = blkById(el.dataset.blk); if (bSel !== b.id) bSelect(b.id);
+  if (e.target.closest('button,a,summary,details')) return;
+  const r = cv.getBoundingClientRect(), colW = (r.width - GAP * (COLS - 1)) / COLS;
+  bDrag = { b, el, mode: e.target.dataset.rz || 'move', sx: e.clientX, sy: e.clientY, ox: b.x, oy: b.y, ow: b.w, oh: b.h, colW, moved: false, snap: JSON.stringify(curIssue().layout.blocks) };
+  try { el.setPointerCapture(e.pointerId); } catch (er) {}
+  e.preventDefault();
+});
+document.addEventListener('pointermove', e => {
+  if (!bDrag) return;
+  const d = bDrag, b = d.b, dx = Math.round((e.clientX - d.sx) / (d.colW + GAP)), dy = Math.round((e.clientY - d.sy) / (ROW + GAP));
+  if (d.mode === 'move') { b.x = Math.min(Math.max(0, d.ox + dx), COLS - b.w); b.y = Math.max(0, d.oy + dy); }
+  else { if (d.mode !== 's') b.w = Math.min(Math.max(1, d.ow + dx), COLS - b.x); if (d.mode !== 'e') b.h = Math.max(1, d.oh + dy); }
+  if (b.x !== d.ox || b.y !== d.oy || b.w !== d.ow || b.h !== d.oh) { d.moved = true; d.el.classList.add('drag'); }
+  bPlace(d.el, b);
+});
+document.addEventListener('pointerup', () => {
+  if (!bDrag) return; const d = bDrag; bDrag = null; d.el.classList.remove('drag');
+  if (d.moved) { hist.push(d.snap); fut = []; touch(); $('#insp').innerHTML = inspHTML(); $$('[data-a="bUndo"]').forEach(x => x.disabled = false); markOverflow(); }
+});
+document.addEventListener('dragover', e => { if (e.target.closest && e.target.closest('#canvas')) { e.preventDefault(); $('#canvas').classList.add('dropping'); } });
+document.addEventListener('dragleave', e => { if (e.target.id === 'canvas') e.target.classList.remove('dropping'); });
+document.addEventListener('drop', e => {
+  const cv = e.target.closest && e.target.closest('#canvas'); if (!cv) return; e.preventDefault(); cv.classList.remove('dropping');
+  const fs = Array.from(e.dataTransfer.files || []).filter(f => /^image\//.test(f.type)); if (!fs.length) return;
+  const tgt = e.target.closest('[data-blk]'), tb = tgt && blkById(tgt.dataset.blk);
+  fs.forEach((f, n) => compress(f).then(u => { if (n === 0 && tb && tb.type === 'image') { bSnap(); tb.src = u; touch(); bRender(); } else bAdd('image', { src: u, cap: f.name.replace(/\.[^.]+$/, '') }); }));
+});
+document.addEventListener('keydown', e => {
+  if (!$('#canvas') || e.target.closest('input,textarea,select,[contenteditable="true"]')) return;
+  const k = e.key.toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); A.bUndo(); }
+  else if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); A.bRedo(); }
+  else if (bSel && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); A.bDel(); }
+  else if (bSel && /^Arrow/.test(e.key)) {
+    e.preventDefault(); const b = blkById(bSel); bSnap();
+    if (e.key === 'ArrowLeft') b.x = Math.max(0, b.x - 1); if (e.key === 'ArrowRight') b.x = Math.min(COLS - b.w, b.x + 1);
+    if (e.key === 'ArrowUp') b.y = Math.max(0, b.y - 1); if (e.key === 'ArrowDown') b.y++;
+    touch(); bRender();
+  }
+});
+Object.assign(A, {
+  bPublish() { const i = curIssue(); if (!i.headline) { toast('Оң жақтағы «Газет баптауы» панелінде газет тақырыбын жазыңыз.'); bSelect(null); return; } if (i.status !== 'published') { i.status = 'published'; i.published = today(); } changed(); location.hash = 'issue-' + i.id; toast('Газет басылымдар қорында.'); },
+  bUndo() { const i = curIssue(); if (!hist.length) return; fut.push(JSON.stringify(i.layout.blocks)); i.layout.blocks = JSON.parse(hist.pop()); touch(); bRender(); },
+  bRedo() { const i = curIssue(); if (!fut.length) return; hist.push(JSON.stringify(i.layout.blocks)); i.layout.blocks = JSON.parse(fut.pop()); touch(); bRender(); },
+  bDel() { const i = curIssue(); bSnap(); i.layout.blocks = i.layout.blocks.filter(b => b.id !== bSel); bSel = null; touch(); bRender(); },
+  bDup() { const b = blkById(bSel); bSnap(); const c = JSON.parse(JSON.stringify(b)); c.id = 'k' + uid(); c.y = b.y + b.h; curIssue().layout.blocks.push(c); bSel = c.id; touch(); bRender(); },
+  bUp() { const b = blkById(bSel); bSnap(); b.z = (b.z || 1) + 1; touch(); bRender(); },
+  bDown() { const b = blkById(bSel); bSnap(); b.z = Math.max(0, (b.z || 1) - 1); touch(); bRender(); },
+  bFit() { const el = $(`#canvas [data-blk="${bSel}"]`), b = blkById(bSel); if (!el) return; const inner = el.firstElementChild, need = inner.scrollHeight + 16; bSnap(); b.h = Math.max(1, Math.ceil((need + GAP) / (ROW + GAP))); touch(); bRender(); },
+  bTpl() {
+    openModal(`<h2>Шаблонды ауыстыру</h2><p>Блоктардың орны таңдалған шаблон бойынша қайта құрылады. Мәтіндер газет баптауындағы мазмұннан алынады; қолмен қосқан блоктар жойылады (кейін «Болдырмау» арқылы қайтаруға болады).</p><div class="tpls">${TPL.map(t => `<button class="tpl" data-retpl="${t.id}">${tplMini(t)}<b>${esc(t.name)}</b></button>`).join('')}</div>`);
+  }
+});
+
 /* ---------- login & settings ---------- */
 async function sha(s) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); }
 function loginModal() {
@@ -1019,6 +1224,7 @@ document.addEventListener('click', e => {
   const a = t.closest('[data-a]');
   if (a && A[a.dataset.a]) { e.preventDefault(); return A[a.dataset.a](a.dataset.id, a.dataset.n != null ? Number(a.dataset.n) : undefined); }
   const doc = t.closest('[data-doc]'); if (doc && !t.closest('label,button')) return docModal(doc.dataset.doc);
+  const zm = t.closest('[data-zoom]'); if (zm) { openModal(`<img src="${esc(zm.getAttribute('src'))}" alt="" style="width:100%;height:auto">`); return; }
   const od = t.closest('[data-opendoc]'); if (od) { e.preventDefault(); return docModal(od.dataset.opendoc); }
   const gd = t.closest('[data-godoc]'); if (gd) { anDoc = gd.dataset.godoc; anOpen = true; closeModal(); if (location.hash.slice(1) === gd.getAttribute('href').slice(1)) { e.preventDefault(); route(); } return; }
   const ge = t.closest('[data-goev]'); if (ge) { tlActive = ge.dataset.goev; closeModal(); if (location.hash.slice(1) === ge.getAttribute('href').slice(1)) { e.preventDefault(); route(); } return; }
@@ -1031,13 +1237,18 @@ document.addEventListener('click', e => {
   const adm = t.closest('[data-adm]'); if (adm) { admTab = adm.dataset.adm; route(); return; }
   const dz = t.closest('[data-design]'); if (dz) { const a = postById(postId); a.design = dz.dataset.design; $$('[data-design]').forEach(b => b.classList.toggle('on', b === dz)); changed(); renderPostPreview(); return; }
   const cmd = t.closest('[data-cmd]'); if (cmd) { e.preventDefault(); rteCmd(cmd.dataset.cmd); return; }
-  const nt = t.closest('[data-newtpl]'); if (nt) { const i = blankIssue(nt.dataset.newtpl); C.issues.push(i); changed(); location.hash = 'edit-' + i.id; return; }
+  const nt = t.closest('[data-newtpl]'); if (nt) { const i = blankIssue(nt.dataset.newtpl); i.photos = C.photos.slice(0, 3).map(p => p.id); i.doc = (C.docs.find(d => d.img) || C.docs[0] || {}).id || ''; i.layout = layoutFromTemplate(i, i.tpl); C.issues.push(i); changed(); location.hash = 'build-' + i.id; return; }
+  const rt = t.closest('[data-retpl]'); if (rt) { const i = curIssue(); bSnap(); i.tpl = rt.dataset.retpl; const keepPh = i.layout.blocks.filter(b => b.type === 'image' && b.src); i.layout = layoutFromTemplate(i, i.tpl); let n = 0; i.layout.blocks.forEach(b => { if (b.type === 'image' && keepPh[n]) { b.src = keepPh[n].src; b.cap = keepPh[n].cap; n++; } }); bSel = null; closeModal(); touch(); bRender(); return; }
+  const ab = t.closest('[data-addb]'); if (ab) { bAdd(ab.dataset.addb); return; }
+  const bal = t.closest('[data-bal]'); if (bal) { const b = blkById(bSel); bSnap(); b.align = bal.dataset.bal; touch(); bRender(); return; }
+  const bpk = t.closest('[data-bpick]'); if (bpk) { const b = blkById(bSel), p = phById(bpk.dataset.bpick); bSnap(); b.src = p.src; b.cap = p.title + (p.period ? ', ' + p.period : ''); touch(); bRender(); return; }
+  const bc = t.closest('[data-bcmd]'); if (bc) { e.preventDefault(); const ed = $('#canvas [contenteditable="true"]'); if (!ed) { toast('Алдымен мәтін блогын екі рет басып, мәтінді белгілеңіз.'); return; } const c = bc.dataset.bcmd; if (['h2', 'h3', 'p', 'blockquote'].indexOf(c) >= 0) document.execCommand('formatBlock', false, c.toUpperCase()); else if (c === 'link') { const u = window.prompt('Сілтеме (https://…)', 'https://'); if (u && /^https?:\/\//i.test(u)) document.execCommand('createLink', false, u); } else document.execCommand(c, false, null); return; }
   const stp = t.closest('[data-settpl]'); if (stp) { const i = C.issues.find(x => x.id === edId); i.tpl = stp.dataset.settpl; $$('[data-settpl]').forEach(b => b.classList.toggle('on', b === stp)); changed(); renderPreview(); return; }
   const po = t.closest('[data-pdopen]'); if (po) { po.closest('.pd').classList.add('op'); return; }
   const pt = t.closest('[data-pt]'); if (pt) { const box = pt.closest('.ptl'); $$('[data-pt]', box).forEach(b => b.classList.toggle('on', b === pt)); $$('[data-ptd]', box).forEach(d => d.hidden = d.dataset.ptd !== pt.dataset.pt); return; }
   const pp = t.closest('[data-pp]'); if (pp) { const sc = $('.sc', pp.closest('.pp')); sc.scrollBy({ left: Number(pp.dataset.pp) * sc.clientWidth, behavior: 'smooth' }); return; }
 });
-document.addEventListener('mousedown', e => { if (e.target.closest('[data-cmd]')) e.preventDefault(); });
+document.addEventListener('mousedown', e => { if (e.target.closest('[data-cmd],[data-bcmd]')) e.preventDefault(); });
 document.addEventListener('paste', e => {
   if (!e.target.closest || !e.target.closest('#rte')) return;
   const cd = e.clipboardData; if (!cd) return;
@@ -1055,6 +1266,9 @@ document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'aq') { arch.q = t.value; renderDocs(); return; }
   if (t.dataset.note) { const all = ls.get(K.notes, {}); (all[anDoc] = all[anDoc] || {})[t.dataset.note] = t.value; ls.set(K.notes, all); return; }
+  if (t.dataset.ip && bId) { const i = curIssue(); i[t.dataset.ip] = t.value; touch(); clearTimeout(rteTimer); rteTimer = setTimeout(() => bRender(false), 300); return; }
+  if (t.dataset.bp && bSel) { const b = blkById(bSel); if (!t._snap) { bSnap(); t._snap = 1; } b[t.dataset.bp] = t.type === 'range' || t.dataset.bp === 'cols' ? Number(t.value) : t.value; if ($('#fsv') && t.dataset.bp === 'size') $('#fsv').textContent = t.value; touch(); clearTimeout(rteTimer); rteTimer = setTimeout(() => bRender(false), 150); return; }
+  if (t.dataset.bpos && bSel) { const b = blkById(bSel), v = parseInt(t.value, 10); if (isNaN(v)) return; bSnap(); const k = t.dataset.bpos; if (k === 'x') b.x = Math.min(Math.max(0, v - 1), COLS - b.w); if (k === 'y') b.y = Math.max(0, v - 1); if (k === 'w') b.w = Math.min(Math.max(1, v), COLS - b.x); if (k === 'h') b.h = Math.max(1, v); touch(); bRender(false); return; }
   if (t.dataset.p && postId) { const a = postById(postId); a[t.dataset.p] = t.value; touch(); clearTimeout(rteTimer); rteTimer = setTimeout(renderPostPreview, 250); return; }
   if (t.id === 'rte') { clearTimeout(rteTimer); rteTimer = setTimeout(rteSync, 400); return; }
   if (t.dataset.k && edId) { const i = C.issues.find(x => x.id === edId); setPath(i, t.dataset.k, t.value); touch(); clearTimeout(pvTimer); pvTimer = setTimeout(renderPreview, 250); }
@@ -1064,6 +1278,9 @@ document.addEventListener('change', e => {
   if (t.id === 'ak') { arch.kind = t.value; renderDocs(); return; }
   if (t.dataset.cmp) { const id = t.dataset.cmp; arch.cmp = t.checked ? [...arch.cmp.filter(x => x !== id), id].slice(-2) : arch.cmp.filter(x => x !== id); renderDocs(); return; }
   if (t.dataset.pick && edId) { const i = C.issues.find(x => x.id === edId), k = t.dataset.pick; i[k] = t.checked ? [...new Set([...i[k], t.value])] : i[k].filter(x => x !== t.value); changed(); renderPreview(); return; }
+  if (t.dataset.bp && bSel && t.tagName === 'SELECT') { const b = blkById(bSel); bSnap(); b[t.dataset.bp] = t.dataset.bp === 'cols' ? Number(t.value) : t.value; touch(); bRender(); return; }
+  if (t.dataset.bev && bSel) { const b = blkById(bSel); bSnap(); b.events = t.checked ? (b.events || []).concat(t.dataset.bev) : (b.events || []).filter(x => x !== t.dataset.bev); touch(); bRender(false); return; }
+  if (t.id === 'bimg' && t.files[0] && bSel) { compress(t.files[0]).then(u => { const b = blkById(bSel); bSnap(); b.src = u; if (!b.cap) b.cap = t.files[0].name.replace(/\.[^.]+$/, ''); touch(); bRender(); }, () => toast('Суретті оқу мүмкін болмады')); return; }
   if (t.id === 'pcover' && t.files[0]) { compress(t.files[0]).then(u => { postById(postId).cover = u; changed(); route(); }, () => toast('Суретті оқу мүмкін болмады')); return; }
   if (t.id === 'rteimg' && t.files[0]) { compress(t.files[0], 1000).then(u => { $('#rte').focus(); document.execCommand('insertImage', false, u); rteSync(); t.value = ''; }, () => toast('Суретті оқу мүмкін болмады')); return; }
   if (t.dataset.pcv) { const p = phById(t.dataset.pcv); postById(postId).cover = p.src; changed(); route(); return; }
