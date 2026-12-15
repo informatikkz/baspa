@@ -701,7 +701,7 @@ function loginModal() {
 function ghCfg() {
   const s = ls.get(K.gh, {});
   if (!s.owner) { const m = location.hostname.match(/^([^.]+)\.github\.io$/); s.owner = m ? m[1] : 'informatikkz'; }
-  if (!s.repo) { const seg = location.pathname.split('/').filter(Boolean)[0]; s.repo = (location.hostname.endsWith('github.io') && seg && !seg.includes('.')) ? seg : 'baspa-ai'; }
+  if (!s.repo) { const seg = location.pathname.split('/').filter(Boolean)[0]; s.repo = (location.hostname.endsWith('github.io') && seg && !seg.includes('.')) ? seg : 'baspa'; }
   s.branch ||= 'main'; return s;
 }
 function settingsModal() {
