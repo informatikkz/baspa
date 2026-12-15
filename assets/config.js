@@ -4,5 +4,5 @@
 window.BASPA_CONFIG = {
   supabaseUrl: 'https://ldgwgcqbbwhwpwrzixeg.supabase.co',        // мысалы: 'https://abcdefgh.supabase.co'
   supabaseAnonKey: 'sb_publishable_tqpgDQvlzRVnMAbB64cXbg_QsUXzNgI',    // Project Settings → API → anon public
-  adminEmail: ''          // «admin» деп кіргенде қолданылатын әкімші email-і
+  adminEmail: 'admin@mail.ru'          // «admin» деп кіргенде қолданылатын әкімші email-і
 };
