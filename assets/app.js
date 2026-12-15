@@ -21,6 +21,72 @@ const ls = {
   del(k) { try { localStorage.removeItem(k); } catch {} }
 };
 
+/* ---------- Supabase ---------- */
+const CFG = window.BASPA_CONFIG || {};
+const SB = CFG.supabaseUrl && CFG.supabaseAnonKey ? { url: String(CFG.supabaseUrl).replace(/\/+$/, ''), key: CFG.supabaseAnonKey } : null;
+K.sess = 'baspa.sess';
+function saveSess(d) { ls.set(K.sess, { at: d.access_token, rt: d.refresh_token, exp: Date.now() + ((d.expires_in || 3600) - 60) * 1000 }); }
+async function sbAuth(body, grant) {
+  const r = await fetch(`${SB.url}/auth/v1/token?grant_type=${grant}`, { method: 'POST', headers: { apikey: SB.key, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (!r.ok) { const e = new Error(r.status + ': ' + (await r.text()).slice(0, 160)); e.status = r.status; throw e; }
+  saveSess(await r.json());
+}
+async function sbToken() {
+  let s = ls.get(K.sess, null);
+  if (!s) { const e = new Error('Сессия жоқ'); e.status = 401; throw e; }
+  if (Date.now() > s.exp) {
+    try { await sbAuth({ refresh_token: s.rt }, 'refresh_token'); } catch (e) { ls.del(K.sess); e.status = 401; throw e; }
+    s = ls.get(K.sess, null);
+  }
+  return s.at;
+}
+async function sbFetch(path, opt = {}, auth = false) {
+  const h = Object.assign({ apikey: SB.key, Authorization: 'Bearer ' + (auth ? await sbToken() : SB.key) }, opt.headers || {});
+  const r = await fetch(SB.url + path, Object.assign({}, opt, { headers: h }));
+  if (!r.ok) { const e = new Error(r.status + ': ' + (await r.text()).slice(0, 200)); e.status = r.status; throw e; }
+  const ct = r.headers.get('content-type') || '';
+  return ct.indexOf('json') >= 0 ? r.json() : r.text();
+}
+function dataUriBlob(u) { const m = u.match(/^data:([^;]+);base64,(.*)$/); const bin = atob(m[2]); const a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type: m[1] }); }
+let saveTimer = null, saving = false, saveAgain = false, saveState = '', lastSaved = '';
+function scheduleSave() { if (!SB || !ADMIN) return; clearTimeout(saveTimer); saveState = 'pending'; paintSave(); saveTimer = setTimeout(saveNow, 1500); }
+function paintSave() {
+  const el = $('#savest'); if (!el) return;
+  el.className = saveState === 'error' ? 'dirty' : 'muted';
+  el.textContent = saveState === 'saving' ? 'Сақталуда…' : saveState === 'pending' ? 'Өзгеріс бар, сақталады…' : saveState === 'error' ? 'Сақталмады! «Қазір сақтау» батырмасын басыңыз' : lastSaved ? '✓ Барлығы сақталды, ' + lastSaved : '✓ Сайттағы нұсқа';
+}
+async function saveNow() {
+  if (!SB || !ADMIN) return;
+  clearTimeout(saveTimer);
+  if (saving) { saveAgain = true; return; }
+  saving = true; saveState = 'saving'; paintSave();
+  try {
+    const RX = /data:image\/(\w+);base64,[A-Za-z0-9+\/=]+/g, uris = new Set();
+    const scan = o => { if (Array.isArray(o)) o.forEach(scan); else if (o && typeof o === 'object') { for (const k in o) { const v = o[k]; if (typeof v === 'string') (v.match(RX) || []).forEach(u => uris.add(u)); else scan(v); } } };
+    scan(C);
+    for (const u of uris) {
+      const ext = (u.match(/^data:image\/(\w+)/)[1] || 'jpg').replace('jpeg', 'jpg'), path = `u/${uid()}.${ext}`;
+      await sbFetch(`/storage/v1/object/images/${path}`, { method: 'POST', headers: { 'Content-Type': 'image/' + (ext === 'jpg' ? 'jpeg' : ext), 'x-upsert': 'true' }, body: dataUriBlob(u) }, true);
+      const pub = `${SB.url}/storage/v1/object/public/images/${path}`;
+      const swap = o => { if (Array.isArray(o)) o.forEach(swap); else if (o && typeof o === 'object') { for (const k in o) { const v = o[k]; if (typeof v === 'string') { if (v.indexOf(u) >= 0) o[k] = v.split(u).join(pub); } else swap(v); } } };
+      swap(C);
+      if ($('#rte') && postId) { const a = postById(postId); if (a) $('#rte').innerHTML = clean(a.body); }
+    }
+    await sbFetch('/rest/v1/site_content', { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify([{ id: 1, data: C, updated_at: new Date().toISOString() }]) }, true);
+    PUB = clone(C); ls.set(K.base, PUB); ls.del(K.work); dirty = false;
+    const d = new Date(); lastSaved = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; saveState = 'ok';
+  } catch (e) {
+    saveState = 'error';
+    if (e.status === 401) { toast('Кіру мерзімі өтті. Қайта кіріңіз: өзгерістер осы браузерде сақталған.', 6000); ADMIN = false; renderChrome(); route(); }
+    else if (e.status === 403) toast('Сақтауға рұқсат жоқ: Supabase баптауын тексеріңіз.', 6000);
+    else toast('Сақтау сәтсіз: интернетті тексеріңіз.', 5000);
+  } finally {
+    saving = false; paintSave();
+    if (saveAgain) { saveAgain = false; scheduleSave(); }
+  }
+}
+function touch() { dirty = true; ls.set(K.work, C); if (SB) scheduleSave(); else if (!$('#adminbar .dirty')) renderChrome(false); }
+
 let C = null;            // сайт мазмұны
 let PUB = null;          // жарияланған нұсқа (салыстыру үшін)
 let ADMIN = false;
@@ -52,27 +118,29 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#modal
 /* ---------- data ---------- */
 async function load() {
   let base = null;
-  try {
+  if (SB) { try { const rows = await sbFetch('/rest/v1/site_content?id=eq.1&select=data'); if (rows && rows[0] && rows[0].data) base = rows[0].data; } catch (e) {} }
+  if (!base) { try {
     const r = await fetch('data/content.json?v=' + Date.now(), { cache: 'no-store' });
     if (r.ok) base = await r.json();
-  } catch {}
+  } catch (e) {} }
   if (!base) base = ls.get(K.base, null);
   if (!base) { $('#main').innerHTML = '<div class="wrap"><p class="empty">Мазмұнды жүктеу мүмкін болмады. Бетті жаңартып көріңіз.</p></div>'; return; }
   ls.set(K.base, base);
   PUB = base;
-  ADMIN = sessionStorage.getItem(K.admin) === '1';
+  ADMIN = SB ? !!ls.get(K.sess, null) : sessionStorage.getItem(K.admin) === '1';
   const w = ADMIN ? ls.get(K.work, null) : null;
   C = w || clone(base);
   dirty = !!w;
   normalize();
   renderChrome();
   route();
+  if (SB && ADMIN && dirty) scheduleSave();
 }
 function normalize() {
   C.sections = C.sections || []; C.docs = C.docs || []; C.events = C.events || []; C.photos = C.photos || []; C.issues = C.issues || []; C.articles = C.articles || []; C.places = C.places || {}; C.site = C.site || {};
 }
 function changed() {
-  dirty = true; ls.set(K.work, C); renderChrome(false);
+  dirty = true; ls.set(K.work, C); if (SB) scheduleSave(); else renderChrome(false);
 }
 const sec = type => C.sections.find(s => s.type === type);
 const docById = id => C.docs.find(d => d.id === id);
@@ -93,7 +161,14 @@ function renderChrome(nav = true) {
   const bar = $('#adminbar');
   bar.hidden = !ADMIN;
   if (ADMIN) {
-    bar.innerHTML = `<b>Әкімші режимі</b>
+    if (SB) bar.innerHTML = `<b>Әкімші режимі</b>
+      <span id="savest"></span>
+      <button class="btn sm" type="button" data-a="saveNow">Қазір сақтау</button>
+      <button class="btn ghost sm" type="button" data-a="addSection">+ Бөлім қосу</button>
+      <button class="btn ghost sm" type="button" data-a="newIssue">+ Жаңа газет</button>
+      <button class="btn ghost sm" type="button" data-a="newPost">+ Жаңа мақала</button>
+      <button class="btn ghost sm" type="button" data-a="export">JSON көшірмесі</button>`;
+    else bar.innerHTML = `<b>Әкімші режимі</b>
       <span class="${dirty ? 'dirty' : 'muted'}">${dirty ? 'Жарияланбаған өзгерістер бар' : 'Барлық өзгеріс сайтта'}</span>
       <button class="btn sm" type="button" data-a="publish" ${dirty ? '' : 'disabled'}>Сайтқа жариялау</button>
       <button class="btn ghost sm" type="button" data-a="addSection">+ Бөлім қосу</button>
@@ -101,6 +176,7 @@ function renderChrome(nav = true) {
       <button class="btn ghost sm" type="button" data-a="export">JSON көшірмесі</button>
       ${dirty ? '<button class="btn danger sm" type="button" data-a="discard">Өзгерістерді болдырмау</button>' : ''}`;
   }
+  if (SB) paintSave();
   if (nav) renderNav();
 }
 function renderNav() {
@@ -639,7 +715,7 @@ function viewPostEdit(id) {
   <div class="pv"><div class="pb-h">Алдын ала қарау</div><div id="pv2"></div></div></div></div>`;
 }
 function renderPostPreview() { const a = postById(postId); if (a && $('#pv2')) $('#pv2').innerHTML = postHTML(a); }
-function rteSync() { const a = postById(postId), r = $('#rte'); if (!a || !r) return; a.body = clean(r.innerHTML); ls.set(K.work, C); if (!dirty) changed(); renderPostPreview(); }
+function rteSync() { const a = postById(postId), r = $('#rte'); if (!a || !r) return; a.body = clean(r.innerHTML); touch(); renderPostPreview(); }
 function rteCmd(c) {
   const r = $('#rte'); r.focus();
   if (c === 'h2' || c === 'h3' || c === 'p' || c === 'blockquote') document.execCommand('formatBlock', false, c.toUpperCase());
@@ -785,6 +861,7 @@ const A = {
     i.editor.sources = [...ds].map(docById).filter(Boolean).map(d => `${d.title} (${d.date}). ${d.origin}.`).join('\n'); changed(); route();
   },
   publish() { publishToGitHub(); },
+  saveNow() { saveNow(); },
   newPost() { const a = { id: 'a' + uid(), status: 'draft', design: 'classic', title: '', lead: '', author: '', date: today(), rubric: 'Тарихи зерттеу', cover: '', body: '' }; C.articles.push(a); changed(); location.hash = 'post-edit-' + a.id; },
   delPost(id) { confirmBox('Мақала толығымен жойылады.', () => { C.articles = C.articles.filter(a => a.id !== id); if (location.hash.includes(id)) location.hash = sec('studio')?.id || ''; }); },
   postPublish() { const a = postById(postId); if (!a) return; rteSync(); if (!a.title) { toast('Мақаланың тақырыбын жазыңыз.'); return; } a.status = 'published'; changed(); location.hash = 'post-' + a.id; toast('Мақала жарияланды. Барлығына көрінуі үшін «Сайтқа жариялау» батырмасын басыңыз.', 5000); },
@@ -823,9 +900,18 @@ function phFrom(v, p) { Object.assign(p, { src: v.img, title: v.title, period: v
 async function sha(s) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); }
 function loginModal() {
   openModal(`<h2>Әкімшінің кіруі</h2><p class="small muted">Сайтты көру үшін кіру қажет емес. Бұл тек сайтты басқаратын әкімшіге арналған.</p>
-  <form class="form" id="lf"><label>Логин<input type="text" name="u" autocomplete="username" required></label><label>Құпиясөз<input type="password" name="p" autocomplete="current-password" required></label><p class="err" id="lerr"></p><button class="btn" type="submit">Кіру</button></form>`, true);
+  <form class="form" id="lf"><label>Логин${SB ? ' (admin немесе email)' : ''}<input type="text" name="u" autocomplete="username" required></label><label>Құпиясөз<input type="password" name="p" autocomplete="current-password" required></label><p class="err" id="lerr"></p><button class="btn" type="submit">Кіру</button></form>`, true);
   $('#lf').addEventListener('submit', async e => {
     e.preventDefault(); const fd = new FormData(e.target);
+    if (SB) {
+      let u = String(fd.get('u')).trim(); if (u.indexOf('@') < 0 && CFG.adminEmail) u = CFG.adminEmail;
+      $('#lerr').textContent = 'Тексерілуде…';
+      try { await sbAuth({ email: u, password: String(fd.get('p')) }, 'password'); }
+      catch (er) { $('#lerr').textContent = er.status === 400 ? 'Логин немесе құпиясөз қате.' : 'Байланыс қатесі. Интернетті тексеріңіз.'; return; }
+      ADMIN = true;
+      const w = ls.get(K.work, null); if (w) { C = w; normalize(); dirty = true; scheduleSave(); }
+      closeModal(); renderChrome(); route(); toast('Әкімші режимі қосылды. Өзгерістер автоматты түрде сақталады.'); return;
+    }
     if (await sha(`${fd.get('u').trim()}:${fd.get('p')}`) !== PASS_HASH) { $('#lerr').textContent = 'Логин немесе құпиясөз қате.'; return; }
     sessionStorage.setItem(K.admin, '1'); ADMIN = true;
     const w = ls.get(K.work, null); if (w) { C = w; normalize(); dirty = true; }
@@ -848,7 +934,7 @@ function settingsModal() {
     <label>Тақырыбы<input type="text" name="tagline" value="${esc(C.site.tagline)}"></label>
     <label>Ұраны<input type="text" name="motto" value="${esc(C.site.motto)}"></label>
     <label>Платформа туралы<textarea name="about">${esc(C.site.about)}</textarea></label>
-    <h3>GitHub-қа жариялау</h3>
+    ${SB ? '' : `    <h3>GitHub-қа жариялау</h3>
     <p class="small">Өзгерістерді барлық көрушіге шығару үшін GitHub токені бір рет керек. Токен тек осы браузерде сақталады.</p>
     <ol class="small" style="padding-left:20px">
       <li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Токен жасау бетін</a> ашыңыз (GitHub-қа кірген болуыңыз керек).</li>
@@ -860,9 +946,10 @@ function settingsModal() {
     <div class="two"><label>Иесі (owner)<input type="text" name="owner" value="${esc(g.owner)}"></label><label>Репозиторий<input type="text" name="repo" value="${esc(g.repo)}"></label></div>
     <div class="two"><label>Тармақ (branch)<input type="text" name="branch" value="${esc(g.branch)}"></label><label>Токен<input type="password" name="token" value="${esc(g.token || '')}" autocomplete="off"></label></div>
     <p id="tokres" class="small"></p>
-    <div class="row"><button class="btn" type="submit">Сақтау</button><button class="btn ghost" type="button" id="toktest">Токенді тексеру</button><button class="btn ghost" type="button" data-close>Жабу</button></div>
+`}
+    <div class="row"><button class="btn" type="submit">Сақтау</button>${SB ? '' : '<button class="btn ghost" type="button" id="toktest">Токенді тексеру</button>'}<button class="btn ghost" type="button" data-close>Жабу</button></div>
   </form>`);
-  $('#toktest').onclick = async () => {
+  if ($('#toktest')) $('#toktest').onclick = async () => {
     const f = new FormData($('#sf')), r = $('#tokres');
     ls.set(K.gh, { owner: f.get('owner').trim(), repo: f.get('repo').trim(), branch: f.get('branch').trim() || 'main', token: f.get('token').trim() });
     r.textContent = 'Тексерілуде…';
@@ -873,7 +960,7 @@ function settingsModal() {
     e.preventDefault(); const f = new FormData(e.target);
     const site = { ...C.site, title: f.get('title').trim(), tagline: f.get('tagline').trim(), motto: f.get('motto').trim(), about: f.get('about').trim() };
     if (JSON.stringify(site) !== JSON.stringify(C.site)) { C.site = site; changed(); }
-    ls.set(K.gh, { owner: f.get('owner').trim(), repo: f.get('repo').trim(), branch: f.get('branch').trim() || 'main', token: f.get('token').trim() });
+    if (!SB) ls.set(K.gh, { owner: f.get('owner').trim(), repo: f.get('repo').trim(), branch: f.get('branch').trim() || 'main', token: f.get('token').trim() });
     closeModal(); renderChrome(); route(); toast('Баптаулар сақталды');
   });
 }
@@ -926,6 +1013,7 @@ async function publishToGitHub() {
 document.addEventListener('click', e => {
   const t = e.target;
   if (t.closest('#loginBtn')) return loginModal();
+  if (t.closest('#outBtn') && SB) { const go = () => { const tk = ls.get(K.sess, null); if (tk) fetch(SB.url + '/auth/v1/logout', { method: 'POST', headers: { apikey: SB.key, Authorization: 'Bearer ' + tk.at } }).catch(() => {}); ls.del(K.sess); ADMIN = false; renderChrome(); route(); toast('Шықтыңыз'); }; if (dirty) saveNow().then(go); else go(); return; }
   if (t.closest('#outBtn')) { sessionStorage.removeItem(K.admin); ADMIN = false; C = clone(PUB); normalize(); dirty = false; renderChrome(); route(); toast(ls.get(K.work, null) ? 'Шықтыңыз. Жарияланбаған өзгерістер осы браузерде сақталды.' : 'Шықтыңыз'); return; }
   if (t.closest('#setBtn') || t.closest('[data-a="settings"]')) return settingsModal();
   const a = t.closest('[data-a]');
@@ -967,9 +1055,9 @@ document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'aq') { arch.q = t.value; renderDocs(); return; }
   if (t.dataset.note) { const all = ls.get(K.notes, {}); (all[anDoc] = all[anDoc] || {})[t.dataset.note] = t.value; ls.set(K.notes, all); return; }
-  if (t.dataset.p && postId) { const a = postById(postId); a[t.dataset.p] = t.value; ls.set(K.work, C); if (!dirty) changed(); clearTimeout(rteTimer); rteTimer = setTimeout(renderPostPreview, 250); return; }
+  if (t.dataset.p && postId) { const a = postById(postId); a[t.dataset.p] = t.value; touch(); clearTimeout(rteTimer); rteTimer = setTimeout(renderPostPreview, 250); return; }
   if (t.id === 'rte') { clearTimeout(rteTimer); rteTimer = setTimeout(rteSync, 400); return; }
-  if (t.dataset.k && edId) { const i = C.issues.find(x => x.id === edId); setPath(i, t.dataset.k, t.value); ls.set(K.work, C); if (!dirty) changed(); clearTimeout(pvTimer); pvTimer = setTimeout(renderPreview, 250); }
+  if (t.dataset.k && edId) { const i = C.issues.find(x => x.id === edId); setPath(i, t.dataset.k, t.value); touch(); clearTimeout(pvTimer); pvTimer = setTimeout(renderPreview, 250); }
 });
 document.addEventListener('change', e => {
   const t = e.target;
